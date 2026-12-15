@@ -237,7 +237,10 @@ pub fn string_at(text: &str, start: usize) -> Option<(&str, usize)> {
 pub fn path_matches(pattern: &str, path: &str) -> bool {
     let mut segments = pattern.split('/').filter(|s| !s.is_empty());
     let mut actual = path.split('/').filter(|s| !s.is_empty());
-    let catch_all = segments.clone().next_back().is_some_and(|s| s.starts_with("[...") || s.starts_with("[[..."));
+    let last = segments.clone().next_back();
+    let is_optional = last.is_some_and(|s| s.starts_with("[[..."));
+    let is_required = last.is_some_and(|s| s.starts_with("[...") && !s.starts_with("[[..."));
+    let catch_all = is_optional || is_required;
     if catch_all {
         segments.next_back();
     }
@@ -247,7 +250,13 @@ pub fn path_matches(pattern: &str, path: &str) -> bool {
             return false;
         }
     }
-    catch_all || actual.next().is_none()
+    if is_required {
+        actual.next().is_some()
+    } else if is_optional {
+        true
+    } else {
+        actual.next().is_none()
+    }
 }
 
 /// Normalizes a link or request target written in code: keeps the path,
@@ -317,6 +326,8 @@ mod tests {
         assert!(!path_matches("/cart/items", "/cart/*"));
         assert!(path_matches("/docs/[...slug]", "/docs/a/b"));
         assert!(path_matches("//docs/[[...slug]]/", "/docs"));
+        assert!(!path_matches("/docs/[...slug]", "/docs"));
+        assert!(path_matches("/docs/[[...slug]]", "/docs/a"));
         assert!(path_matches("/docs/[...slug]", "/*/intro"));
         assert!(!path_matches("/docs/[...slug]", "/"));
         assert!(!path_matches("/docs/[...slug]/end", "/docs/x/y/end"));
