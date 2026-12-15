@@ -232,13 +232,21 @@
     window.addEventListener("message", ({ data }) => {
         if (data.type === "state") {
             scene = data.scene;
-            tabs.replaceChildren();
-            for (const view of data.views) {
-                const button = document.createElement("button");
+            const current = tabs.children;
+            data.views.forEach((view, i) => {
+                let button = current[i];
+                if (!button) {
+                    button = document.createElement("button");
+                    tabs.appendChild(button);
+                }
                 button.textContent = view.label;
-                button.className = view.id === data.view ? "tab selected" : "tab";
-                button.addEventListener("click", () => vscode.postMessage({ type: "view", view: view.id }));
-                tabs.appendChild(button);
+                const activeTab = view.id === data.view;
+                button.className = activeTab ? "tab selected" : "tab";
+                button.setAttribute("aria-pressed", activeTab);
+                button.onclick = () => vscode.postMessage({ type: "view", view: view.id });
+            });
+            while (tabs.children.length > data.views.length) {
+                tabs.lastChild.remove();
             }
             compare.replaceChildren();
             option(compare, "", "Current structure", !data.group);
