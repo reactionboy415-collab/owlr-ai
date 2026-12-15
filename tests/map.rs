@@ -160,3 +160,47 @@ fn diffs_migrations_and_ignores_unrelated_sql() {
         }])
     );
 }
+
+#[test]
+fn distinguishes_required_and_optional_catch_alls() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path();
+    fs::write(
+        root.join("package.json"),
+        r#"{"dependencies":{"next":"*"}}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("app/docs/[...slug]")).unwrap();
+    fs::write(
+        root.join("app/docs/[...slug]/page.tsx"),
+        "export default () => null;",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("app/blog/[[...slug]]")).unwrap();
+    fs::write(
+        root.join("app/blog/[[...slug]]/page.tsx"),
+        "export default () => null;",
+    )
+    .unwrap();
+    fs::write(
+        root.join("app/page.tsx"),
+        r#"export default () => (
+            <>
+                <a href="/docs">Docs Root</a>
+                <a href="/docs/intro">Docs Intro</a>
+                <a href="/blog">Blog Root</a>
+                <a href="/blog/post">Blog Post</a>
+            </>
+        );"#,
+    )
+    .unwrap();
+
+    let model: Value = serde_json::from_slice(&map(root, &["."])).unwrap();
+    let nav = model["navigation"].as_array().unwrap();
+    let targets: Vec<&str> = nav.iter().map(|n| n["to"].as_str().unwrap()).collect();
+    
+    assert!(!targets.contains(&"/docs"), "Required catch-all should not match parent");
+    assert!(targets.contains(&"/docs/intro"), "Required catch-all should match subpath");
+    assert!(targets.contains(&"/blog"), "Optional catch-all should match parent");
+    assert!(targets.contains(&"/blog/post"), "Optional catch-all should match subpath");
+}
